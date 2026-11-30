@@ -2,22 +2,25 @@
 % Please edit documentation in R/getAnnot.R
 \name{getAnnot}
 \alias{getAnnot}
-\title{Load annotation table}
+\title{Load annotations for genes in a count matrix}
 \usage{
 getAnnot(counts, genome, annotDir)
 }
 \arguments{
-\item{counts}{Filtered count matrix.}
+\item{counts}{Count matrix or data frame with gene IDs as row names.}
 
-\item{genome}{Genome that was used to create the count matrix. Example: "mm10", "GRCh38"...}
+\item{genome}{Genome and annotation version label used by [makeAnnot()].}
 
-\item{annotDir}{Directory where the annotation files are stored. The function will look for a subfolder with the genome name inside this directory.}
+\item{annotDir}{Directory containing the genome-specific annotation folder.}
 }
 \value{
-Annotation dataframe of the genes included in the counts matrix.
+An annotation data frame in count-matrix row order. Unmatched genes
+  have their `Geneid` and row name retained, with other fields set to `NA`.
 }
 \description{
-Gets annotation dataframe of a filtered counts matrix for an already created annotation file, that will be dependent on the genome species and version
+Loads a previously created genome annotation and returns rows in the same
+order as the count matrix. Genes without an annotation are retained with
+missing annotation fields.
 }
 \seealso{
 [makeAnnot()]

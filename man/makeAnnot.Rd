@@ -2,24 +2,30 @@
 % Please edit documentation in R/makeAnnot.R
 \name{makeAnnot}
 \alias{makeAnnot}
-\title{Create annotation file}
+\title{Create a reusable annotation file from a GTF}
 \usage{
-makeAnnot(gtf, genome, counts, annotDir)
+makeAnnot(gtf, genome, counts = NULL, annotDir)
 }
 \arguments{
-\item{gtf}{Path to gtf file that was used for the alignment.}
+\item{gtf}{Path to the GTF file used for alignment.}
 
-\item{genome}{Genome version that was used to create the count matrix. Example: "mm10", "GRCh38"}
+\item{genome}{Genome and annotation version label, for example "mm10" or
+"GRCh38_GENCODE_vXX".}
 
-\item{counts}{Raw count matrix.}
+\item{counts}{Raw count matrix. DEPRACATED. Retained for compatibility; the full GTF is
+now used to build the annotation, rather than only the matrix row names.}
 
-\item{annotDir}{Output directory where the annotations file will be stored. The function will create a folder with the genome name inside this folder, and store the result in it.}
+\item{annotDir}{Directory where annotation files are stored. If `gtf` is
+missing, GTF files in this directory (including subdirectories) are listed.}
 }
 \value{
-Saves an RData of the annotation file for the given genome version, at the provided output directory, with name "geneGTF.[genome].Annot.RData". The file will include all genes in the raw count matrix, to obtain it for only the genes in the filtered matrix, use `getAnnot()`.
+Saves `geneGTF.[genome].Annot.RData` containing `geneListAnnot`
+  with columns Geneid, Chr, Start, End, Strand, and Length, plus
+  `annotation_metadata` with the creation time and source GTF details.
 }
 \description{
-Creates an annotation file for a given genome, using the gtf
+Creates one annotation row per gene represented in the GTF, so the result
+can be reused with different count matrices from the same annotation.
 }
 \seealso{
 [getAnnot()]
