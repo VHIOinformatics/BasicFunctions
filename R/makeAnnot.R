@@ -1,77 +1,169 @@
-#' Create annotation file
-#' 
-#' Creates an annotation file for a given genome, using the gtf
-#' 
-#' @param gtf Path to gtf file that was used for the alignment.
-#' @param genome Genome version that was used to create the count matrix. Example: "mm10", "GRCh38"
-#' @param counts Raw count matrix.
-#' @param annotDir Output directory where the annotations file will be stored. The function will create a folder with the genome name inside this folder, and store the result in it.
-#' 
-#' @return Saves an RData of the annotation file for the given genome version, at the provided output directory, with name "geneGTF.[genome].Annot.RData". The file will include all genes in the raw count matrix, to obtain it for only the genes in the filtered matrix, use `getAnnot()`.
+#' Create a reusable annotation file from a GTF
+#'
+#' Creates one annotation row per gene represented in the GTF, so the result
+#' can be reused with different count matrices from the same annotation.
+#'
+#' @param gtf Path to the GTF file used for alignment.
+#' @param genome Genome and annotation version label, for example "mm10" or
+#'   "GRCh38_GENCODE_vXX".
+#' @param counts Raw count matrix. DEPRACATED. Retained for compatibility; the full GTF is
+#'   now used to build the annotation, rather than only the matrix row names.
+#' @param annotDir Directory where annotation files are stored. If `gtf` is
+#'   missing, GTF files in this directory (including subdirectories) are listed.
+#'
+#' @return Saves `geneGTF.[genome].Annot.RData` containing `geneListAnnot`
+#'   with columns Geneid, Chr, Start, End, Strand, and Length, plus
+#'   `annotation_metadata` with the creation time and source GTF details.
 #' @seealso [getAnnot()]
-#' @import stringr
-#' 
 #' @export makeAnnot
 
-makeAnnot <- function(gtf, genome, counts, annotDir) {
-  
-   if (genome %in% list.files(annotDir)) {
-     stop(paste("The genome version",genome,"already has a previously created annotations file in the directory. You can read it using the function 'getAnnot'."))
-     
-   } else {
-     message("Reading gtf file...")
-     gtfData <- read.table(gtf, header = FALSE, sep = "\t")
-     
-     gtfSubset <- gtfData[gtfData$V3 == "exon",]  # gtf file has 'exon' and 'CDS' values
-     
-     # We want to keep:
-     #   # gene id
-     #   # initial position
-     #   # ending position
-     #   # strand (+, -)
-     #   # chromosome
-     #   # length
-     
-     geneList <- rownames(counts)
-     N=length(geneList)
-     iniList <- array(NA,N)
-     endList <- array(NA,N)
-     strandList <- array(NA,N)
-     chrList <- array(NA,N)
-     lenList <- array(NA,N)
-     unfoundGenes <- list()
-     
-     message("Getting gene annotations from gtf file. This could take a while...")
-     progress_bar = txtProgressBar(min=0, max=N, style = 3, char="=")
-     
-     for (i in 1:N) {
-       gene <- geneList[i]
-       geneLines <- gtfSubset[str_detect(gtfSubset$V9, paste("gene_id ", gene, ";", sep="")),]
-       if (nrow(geneLines) > 0) {
-         iniList[i] <- min(geneLines$V4)
-         endList[i] <- max(geneLines$V5)
-         strandList[i] <- geneLines$V7[1]
-         chrList[i] <- geneLines$V1[1]
-         lenList[i] <- endList[i]-iniList[i]
-       } else {
-         print(paste0(gene," gene not found"))
-       }
-       setTxtProgressBar(progress_bar, value = i)
-     }
-     close(progress_bar)
-     geneListAnnot <- data.frame(Geneid = geneList,
-                                 Chr = chrList,
-                                 Start = iniList,
-                                 End = endList,
-                                 Strand = strandList,
-                                 Length = lenList)
-     rownames(geneListAnnot) <- geneList
-     
-     dir.create(file.path(annotDir,genome))
-     #let's save it in the annotations for other projects
-     output <- file.path(annotDir,genome,paste0("geneGTF.",genome,".Annot.RData"))
-     save(geneListAnnot,file=output)
-     message(paste("Annotations file for genome",genome,"was created successfully and saved at:",output))
-   }
-  
+makeAnnot <- function(gtf, genome, counts = NULL, annotDir) {
+  # checking gtf
+  message("GTF path: ", gtf)
+  if (
+    !is.character(gtf) ||
+      length(gtf) != 1L ||
+      is.na(gtf) ||
+      !nzchar(gtf) ||
+      !file.exists(gtf)
+  ) {
+    available_gtfs <- list.files(
+      annotDir,
+      pattern = "\\.(gtf|gtf\\.gz)$",
+      recursive = TRUE,
+      full.names = TRUE,
+      ignore.case = TRUE
+    )
+    if (length(available_gtfs) == 0L) {
+      message("No GTF files were found under: ", annotDir)
+    } else {
+      message(
+        "GTF files found under ",
+        annotDir,
+        ":\n",
+        paste(available_gtfs, collapse = "\n")
+      )
+    }
+    stop("The supplied `gtf` path does not exist.", call. = FALSE)
+  }
+
+  # checking genome, will not work if it already exists
+  genome_dir <- file.path(annotDir, genome)
+  output <- file.path(genome_dir, paste0("geneGTF.", genome, ".Annot.RData"))
+  if (file.exists(output)) {
+    stop(
+      "An annotation file for ",
+      genome,
+      " already exists at ",
+      output,
+      ". Use `getAnnot()` to load it.",
+      call. = FALSE
+    )
+  }
+
+  if (
+    !dir.exists(genome_dir) &&
+      !dir.create(genome_dir, recursive = TRUE, showWarnings = FALSE)
+  ) {
+    stop("Could not create annotation directory: ", genome_dir, call. = FALSE)
+  }
+
+  message("Reading GTF file...")
+  # Read only fields used below; keep the GTF attributes in one column.
+  gtf_data <- utils::read.table(
+    gtf,
+    header = FALSE,
+    sep = "\t",
+    quote = "",
+    comment.char = "#",
+    fill = TRUE,
+    colClasses = c(
+      "character",
+      "NULL",
+      "character",
+      "integer",
+      "integer",
+      "NULL",
+      "character",
+      "NULL",
+      "character"
+    ),
+    stringsAsFactors = FALSE
+  )
+  if (ncol(gtf_data) != 6L) {
+    stop(
+      "The GTF file does not have the expected nine-column structure.",
+      call. = FALSE
+    )
+  }
+  names(gtf_data) <- c("Chr", "Feature", "Start", "End", "Strand", "Attributes")
+  gtf_data$Geneid <- stringr::str_match(
+    gtf_data$Attributes,
+    'gene_id "([^"]+)"'
+  )[, 2]
+
+  columns <- c("Geneid", "Chr", "Start", "End", "Strand")
+
+  # checks first if there are any gene rows, then if there are any exon rows, and finally if there are any gene or exon rows. If none of these exist, it stops the function and returns an error message
+  gene_rows <- gtf_data[
+    gtf_data$Feature == "gene" & !is.na(gtf_data$Geneid),
+    columns,
+    drop = FALSE
+  ]
+  gene_rows <- gene_rows[!duplicated(gene_rows$Geneid), , drop = FALSE]
+
+  exon_rows <- gtf_data[
+    gtf_data$Feature == "exon" & !is.na(gtf_data$Geneid),
+    columns,
+    drop = FALSE
+  ]
+  if (nrow(exon_rows) == 0L && nrow(gene_rows) == 0L) {
+    stop("No gene IDs found in GTF gene or exon records.", call. = FALSE)
+  }
+
+  # Before: scan all exon rows once per count-matrix gene.
+  # Now: make one coordinate row per exon gene, then fill missing gene rows.
+  exon_gene_rows <- if (nrow(exon_rows) > 0L) {
+    do.call(
+      rbind,
+      lapply(
+        split(exon_rows, exon_rows$Geneid),
+        function(exons) {
+          data.frame(
+            Geneid = exons$Geneid[1],
+            Chr = exons$Chr[1],
+            Start = min(exons$Start),
+            End = max(exons$End),
+            Strand = exons$Strand[1],
+            stringsAsFactors = FALSE
+          )
+        }
+      )
+    )
+  } else {
+    gene_rows[FALSE, , drop = FALSE]
+  }
+
+  missing_gene_rows <- !exon_gene_rows$Geneid %in% gene_rows$Geneid
+  gene_rows <- rbind(
+    gene_rows,
+    exon_gene_rows[missing_gene_rows, , drop = FALSE]
+  )
+
+  geneListAnnot <- gene_rows[order(gene_rows$Geneid), , drop = FALSE]
+  # Keep the previous Length convention: genomic span (End - Start).
+  geneListAnnot$Length <- geneListAnnot$End - geneListAnnot$Start
+  rownames(geneListAnnot) <- geneListAnnot$Geneid
+
+  # saves also the metadata of when, who and from which GTF the annotation was created, to be able to track the provenance of the annotation file
+  annotation_metadata <- list(
+    created_at = Sys.time(),
+    created_by = Sys.info()[["user"]],
+    genome = genome,
+    gtf_path = normalizePath(gtf)
+  )
+
+  save(geneListAnnot, annotation_metadata, file = output)
+  message("Annotation file for ", genome, " was created and saved at: ", output)
+  invisible(output)
 }
