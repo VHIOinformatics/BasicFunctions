@@ -1,6 +1,6 @@
 Package: BasicFunctions
 Title: Functions for analysis
-Version: 1.0.0
+Version: 1.0.1
 Author: Lara Nonell & Irene Agusti
 Maintainer: Irene Agusti <ireneagusti@vhio.net>
 Description: This package includes different functions used for bioinformatic data analysis
