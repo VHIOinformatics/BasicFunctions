@@ -25,7 +25,7 @@ getAnnot <- function(counts, genome, annotDir) {
       genome,
       " was not found at ",
       annotation_file,
-      ". Create it with `makeAnnot()` first, o double check that the path correct.",
+      ". Create it with `makeAnnot()` first, o double check that the path correct. Use `listAnnot()` to list all available annotation files and gtfs.",
       call. = FALSE
     )
   }
@@ -34,7 +34,7 @@ getAnnot <- function(counts, genome, annotDir) {
     stop("`counts` must have gene IDs as row names.", call. = FALSE)
   }
 
-  # check and raise error: RData environment must have the annotation dataframe with the name "geneListAnnot", and "Geneid" column
+  # Load into a private environment so saved objects do not leak to the caller.
   annotation_environment <- new.env(parent = emptyenv())
   load(annotation_file, envir = annotation_environment)
   if (
@@ -71,9 +71,9 @@ getAnnot <- function(counts, genome, annotDir) {
       " of ",
       length(count_ids),
       " count-matrix gene IDs were not found in the annotation. ",
-      "They are retained with missing annotation fields. Examples: ",
+      "They are retained with missing annotation fields. Please check the annotation file is correct for your data. (Examples: ",
       paste(shown_ids, collapse = ", "),
-      if (length(unique(missing_ids)) > length(shown_ids)) ", ..." else "",
+      if (length(unique(missing_ids)) > length(shown_ids)) ", ...)" else ")",
       call. = FALSE
     )
   }

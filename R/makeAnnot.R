@@ -12,7 +12,7 @@
 #'   missing, GTF files in this directory (including subdirectories) are listed.
 #'
 #' @return Saves `geneGTF.[genome].Annot.RData` containing `geneListAnnot`
-#'   with columns Geneid, Chr, Start, End, Strand, and Length, plus
+#'   with columns Geneid, GeneName, Chr, Start, End, Strand, and Length, plus
 #'   `annotation_metadata` with the creation time and source GTF details.
 #' @seealso [getAnnot()]
 #' @export makeAnnot
@@ -27,23 +27,9 @@ makeAnnot <- function(gtf, genome, counts = NULL, annotDir) {
       !nzchar(gtf) ||
       !file.exists(gtf)
   ) {
-    available_gtfs <- list.files(
-      annotDir,
-      pattern = "\\.(gtf|gtf\\.gz)$",
-      recursive = TRUE,
-      full.names = TRUE,
-      ignore.case = TRUE
+    message(
+      "Use `listAnnot(annotDir)` to see available GTF and already created annotation files."
     )
-    if (length(available_gtfs) == 0L) {
-      message("No GTF files were found under: ", annotDir)
-    } else {
-      message(
-        "GTF files found under ",
-        annotDir,
-        ":\n",
-        paste(available_gtfs, collapse = "\n")
-      )
-    }
     stop("The supplied `gtf` path does not exist.", call. = FALSE)
   }
 
@@ -56,7 +42,7 @@ makeAnnot <- function(gtf, genome, counts = NULL, annotDir) {
       genome,
       " already exists at ",
       output,
-      ". Use `getAnnot()` to load it.",
+      ". Use `getAnnot()` to load it. You can also check all available annotation files using `listAnnot()`.",
       call. = FALSE
     )
   }
@@ -101,8 +87,12 @@ makeAnnot <- function(gtf, genome, counts = NULL, annotDir) {
     gtf_data$Attributes,
     'gene_id "([^"]+)"'
   )[, 2]
+  gtf_data$GeneName <- stringr::str_match(
+    gtf_data$Attributes,
+    'gene_name "([^"]+)"'
+  )[, 2]
 
-  columns <- c("Geneid", "Chr", "Start", "End", "Strand")
+  columns <- c("Geneid", "GeneName", "Chr", "Start", "End", "Strand")
 
   # checks first if there are any gene rows, then if there are any exon rows, and finally if there are any gene or exon rows. If none of these exist, it stops the function and returns an error message
   gene_rows <- gtf_data[
@@ -131,6 +121,7 @@ makeAnnot <- function(gtf, genome, counts = NULL, annotDir) {
         function(exons) {
           data.frame(
             Geneid = exons$Geneid[1],
+            GeneName = exons$GeneName[1],
             Chr = exons$Chr[1],
             Start = min(exons$Start),
             End = max(exons$End),
@@ -166,4 +157,73 @@ makeAnnot <- function(gtf, genome, counts = NULL, annotDir) {
   save(geneListAnnot, annotation_metadata, file = output)
   message("Annotation file for ", genome, " was created and saved at: ", output)
   invisible(output)
+}
+
+
+#' List saved annotations and available GTF files
+#'
+#' Searches an annotation directory and its subdirectories for annotation
+#' files created by [makeAnnot()] and GTF files available for creating with [makeAnnot()].
+#'
+#' @param annotDir Existing directory to search recursively.
+#'
+#' @return A list with `annotations`, a data frame of genome labels and
+#'   annotation file paths, and `gtfs`, a character vector of GTF file paths.
+#' @export
+listAnnot <- function(annotDir) {
+  if (
+    !is.character(annotDir) ||
+      length(annotDir) != 1L ||
+      is.na(annotDir) ||
+      !nzchar(annotDir) ||
+      !dir.exists(annotDir)
+  ) {
+    stop("`annotDir` must be a path to an existing directory.", call. = FALSE)
+  }
+
+  annotation_files <- list.files(
+    annotDir,
+    pattern = "^geneGTF\\..+\\.Annot\\.RData$",
+    recursive = TRUE,
+    full.names = TRUE,
+    ignore.case = TRUE
+  )
+  gtf_files <- list.files(
+    annotDir,
+    pattern = "\\.(gtf|gtf\\.gz)$",
+    recursive = TRUE,
+    full.names = TRUE,
+    ignore.case = TRUE
+  )
+
+  annotations <- data.frame(
+    genome = sub(
+      "^geneGTF\\.(.+)\\.Annot\\.RData$",
+      "\\1",
+      basename(annotation_files),
+      ignore.case = TRUE
+    ),
+    file = annotation_files,
+    stringsAsFactors = FALSE
+  )
+
+  if (nrow(annotations) == 0L) {
+    message("No saved annotation files found under: ", annotDir)
+  } else {
+    message(
+      "\n--Saved annotation files found:\n",
+      paste(annotations$file, collapse = "\n")
+    )
+  }
+
+  if (length(gtf_files) == 0L) {
+    message("No GTF files found under: ", annotDir)
+  } else {
+    message(
+      "\n--GTF files found:\n",
+      paste(gtf_files, collapse = "\n")
+    )
+  }
+
+  list(annotations = annotations, gtfs = gtf_files)
 }

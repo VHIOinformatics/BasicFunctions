@@ -20,7 +20,7 @@ missing, GTF files in this directory (including subdirectories) are listed.}
 }
 \value{
 Saves `geneGTF.[genome].Annot.RData` containing `geneListAnnot`
-  with columns Geneid, Chr, Start, End, Strand, and Length, plus
+  with columns Geneid, GeneName, Chr, Start, End, Strand, and Length, plus
   `annotation_metadata` with the creation time and source GTF details.
 }
 \description{
