@@ -55,9 +55,53 @@ getAnnot <- function(counts, genome, annotDir) {
     stop("`geneListAnnot` contains duplicated gene IDs.", call. = FALSE)
   }
 
-  # subset annotation to matching genes of the counts df
+  # Match exact IDs first. If most unmatched Ensembl IDs have a versioned
+  # counterpart in the annotation, retry those IDs without the version suffix.
   count_ids <- rownames(counts)
   annotation_rows <- match(count_ids, gene_list_annot$Geneid)
+  unmatched_ensembl <- which(
+    is.na(annotation_rows) & grepl("^ENS[A-Z]*G[0-9]+$", count_ids)
+  )
+  versioned_annot_rows <- which(
+    grepl("^ENS[A-Z]*G[0-9]+\\.[0-9]+$", gene_list_annot$Geneid)
+  )
+
+  if (length(unmatched_ensembl) > 0L && length(versioned_annot_rows) > 0L) {
+    versionless_ids <- sub(
+      "\\.[0-9]+$",
+      "",
+      gene_list_annot$Geneid[versioned_annot_rows]
+    )
+    fallback_rows <- match(count_ids[unmatched_ensembl], versionless_ids)
+    fallback_matches <- !is.na(fallback_rows)
+
+    if (sum(fallback_matches) >= ceiling(length(unmatched_ensembl) / 2)) {
+      duplicated_versionless <- unique(versionless_ids[
+        duplicated(versionless_ids) |
+          duplicated(versionless_ids, fromLast = TRUE)
+      ])
+      ambiguous_ids <- intersect(
+        count_ids[unmatched_ensembl[fallback_matches]],
+        duplicated_versionless
+      )
+      if (length(ambiguous_ids) > 0L) {
+        stop(
+          "Removing Ensembl version suffixes would make these IDs ambiguous: ",
+          paste(head(ambiguous_ids, 10L), collapse = ", "),
+          call. = FALSE
+        )
+      }
+
+      annotation_rows[unmatched_ensembl[fallback_matches]] <-
+        versioned_annot_rows[fallback_rows[fallback_matches]]
+      message(
+        "Matched ",
+        sum(fallback_matches),
+        " Ensembl IDs after ignoring version suffixes in the annotation."
+      )
+    }
+  }
+
   dfAnnot <- gene_list_annot[annotation_rows, , drop = FALSE]
   dfAnnot$Geneid <- count_ids
   rownames(dfAnnot) <- count_ids
